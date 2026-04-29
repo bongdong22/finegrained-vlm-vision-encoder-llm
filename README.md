@@ -1,4 +1,4 @@
-# FineGrained VLM Baseline: BiomedCLIP + Qwen3 LoRA
+# finegrainedVLM: vision-encoder-llm
 
 This repository provides a minimal medical vision-language baseline for:
 
