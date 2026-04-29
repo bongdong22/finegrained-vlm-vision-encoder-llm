@@ -4,7 +4,7 @@ This repository provides a minimal medical vision-language baseline for:
 
 `raw image or precomputed feature -> BiomedCLIP -> path_proj_llm -> Qwen3 + LoRA`
 
-The goal of this repo is practical training and inference, not reproduction of the original PathFLIP alignment method.
+The goal of this repo is practical training and inference with a simple, reviewable multimodal baseline.
 
 What this repo does:
 - train from raw images or precomputed `.pt` features
@@ -13,7 +13,7 @@ What this repo does:
 - fine-tune Qwen3 with LoRA
 
 What this repo does not do:
-- PathFLIP stage1 alignment training
+- stage1 alignment training
 - stage1 checkpoint loading
 - global/local alignment losses
 - fine-grained region-subcaption alignment
@@ -288,7 +288,6 @@ This is only an example data-prep helper. The main training and inference flow o
 
 ```text
 repo_root/
-  train_pathflip_finetune.py
   model/
   dataset/
   utils/

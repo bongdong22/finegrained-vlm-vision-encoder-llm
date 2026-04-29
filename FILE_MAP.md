@@ -4,32 +4,19 @@ This repository intentionally includes only the files needed for training and in
 
 ## Included
 
-### Core entrypoints
+### User-facing entrypoints
 
-- `train_pathflip_finetune.py`
 - `scripts/train_biomedclip_qwen3_baseline.sh`
 - `scripts/infer_biomedclip_qwen3_baseline.sh`
 
 ### Model code
 
-- `model/pathfilp_finetune.py`
-- `model/pl_pathflip_finetune.py`
-- `model/blip2.py`
-- `model/Qformer.py`
-- `model/base_model.py`
-- `model/__init__.py`
-- `model/utils/help_funcs.py`
-- `model/utils/utils.py`
-- `model/utils/dist_funs.py`
-- `model/utils/__init__.py`
+- `model/`
 
 ### Dataset and training utilities
 
-- `dataset/dataset_sw.py`
-- `dataset/__init__.py`
-- `utils/process_args.py`
-- `utils/optims.py`
-- `utils/__init__.py`
+- `dataset/`
+- `utils/`
 
 ### Optional helper
 
@@ -37,11 +24,10 @@ This repository intentionally includes only the files needed for training and in
 
 ## Excluded
 
-### Original PathFLIP stage1 and alignment code
+### Alignment-stage code not needed for this baseline
 
-- `train_pathflip_align.py`
-- `model/pathflip_align.py`
-- `model/pl_pathflip_align.py`
+- alignment-stage training entrypoints
+- alignment-stage model wrappers
 
 ### Post-processing utilities
 
@@ -55,9 +41,9 @@ This repository intentionally includes only the files needed for training and in
 - datasets
 - docs and assets unrelated to training/inference
 
-## Why Some Legacy Files Remain
+## Why Some Compatibility Files Remain
 
-Inside `model/pathfilp_finetune.py`, some original compatibility modules are still instantiated:
+Inside the internal training model, some compatibility modules are still instantiated:
 
 - `path_encoder`
 - `Qformer`
