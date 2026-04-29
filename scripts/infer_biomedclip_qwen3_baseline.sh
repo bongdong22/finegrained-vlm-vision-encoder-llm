@@ -10,7 +10,6 @@ CHECKPOINT_PATH="${CHECKPOINT_PATH:-/abs/path/to/all_checkpoints/biomedclip_qwen
 DEVICE="${DEVICE:-cuda:0}"
 
 RAW_IMAGE_PATHS="${RAW_IMAGE_PATHS:-}"
-FEATURE_PATH="${FEATURE_PATH:-}"
 INSTRUCTION="${INSTRUCTION:-}"
 
 DO_SAMPLE="${DO_SAMPLE:-false}"
@@ -25,18 +24,8 @@ if [[ ! -f "${CHECKPOINT_PATH}" ]]; then
   exit 1
 fi
 
-if [[ -n "${RAW_IMAGE_PATHS}" && -n "${FEATURE_PATH}" ]]; then
-  echo "Set either RAW_IMAGE_PATHS or FEATURE_PATH, not both." >&2
-  exit 1
-fi
-
-if [[ -z "${RAW_IMAGE_PATHS}" && -z "${FEATURE_PATH}" ]]; then
-  echo "You must set RAW_IMAGE_PATHS or FEATURE_PATH." >&2
-  exit 1
-fi
-
-if [[ -n "${FEATURE_PATH}" && ! -f "${FEATURE_PATH}" ]]; then
-  echo "Missing feature file: ${FEATURE_PATH}" >&2
+if [[ -z "${RAW_IMAGE_PATHS}" ]]; then
+  echo "You must set RAW_IMAGE_PATHS." >&2
   exit 1
 fi
 
@@ -55,7 +44,6 @@ fi
 export CHECKPOINT_PATH
 export DEVICE
 export RAW_IMAGE_PATHS
-export FEATURE_PATH
 export INSTRUCTION
 export DO_SAMPLE
 export NUM_BEAMS
@@ -81,7 +69,6 @@ def parse_bool(value: str) -> bool:
 checkpoint_path = os.environ["CHECKPOINT_PATH"]
 device = os.environ["DEVICE"]
 raw_image_paths = os.environ.get("RAW_IMAGE_PATHS", "")
-feature_path = os.environ.get("FEATURE_PATH", "")
 instruction = os.environ.get("INSTRUCTION", "").strip()
 do_sample = parse_bool(os.environ.get("DO_SAMPLE", "false"))
 num_beams = int(os.environ.get("NUM_BEAMS", "1"))
@@ -99,20 +86,8 @@ model = pl_pathflip_finetune.load_from_checkpoint(
 ).to(device).eval()
 core_model = model.pathflip_finetune
 
-if feature_path:
-    feature = torch.load(feature_path, map_location="cpu")
-    if feature.dim() == 1:
-        feature = feature.unsqueeze(0)
-    elif feature.dim() == 2:
-        feature = feature.unsqueeze(0)
-    elif feature.dim() != 3:
-        raise ValueError(
-            f"Expected feature tensor with shape [D], [T, D], or [B, T, D], got {tuple(feature.shape)}"
-        )
-    batch = {"path": feature.to(device)}
-else:
-    image_list = [item.strip() for item in raw_image_paths.split(",") if item.strip()]
-    batch = {"raw_image_paths": [image_list]}
+image_list = [item.strip() for item in raw_image_paths.split(",") if item.strip()]
+batch = {"raw_image_paths": [image_list]}
 
 with torch.no_grad():
     if instruction:
@@ -137,9 +112,8 @@ with torch.no_grad():
 result = {
     "checkpoint_path": checkpoint_path,
     "device": device,
-    "input_mode": "feature" if feature_path else "raw_image",
+    "input_mode": "raw_image",
     "raw_image_paths": [item.strip() for item in raw_image_paths.split(",") if item.strip()],
-    "feature_path": feature_path,
     "instruction": instruction,
     "predictions": predictions,
 }

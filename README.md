@@ -2,12 +2,12 @@
 
 This repository provides a minimal medical vision-language baseline for:
 
-`raw image or precomputed feature -> BiomedCLIP -> path_proj_llm -> Qwen3 + LoRA`
+`raw image -> BiomedCLIP -> path_proj_llm -> Qwen3 + LoRA`
 
 The goal of this repo is practical training and inference with a simple, reviewable multimodal baseline.
 
 What this repo does:
-- train from raw images or precomputed `.pt` features
+- train from raw images
 - use a frozen BiomedCLIP vision encoder
 - train a small projection head
 - fine-tune Qwen3 with LoRA
@@ -103,21 +103,24 @@ The training target is read from:
 ]
 ```
 
-### Precomputed feature example
+If one sample should use multiple images:
 
 ```json
 [
   {
-    "image": ["/abs/path/to/example_feature.pt"],
+    "image": [
+      "/abs/path/to/view1.png",
+      "/abs/path/to/view2.png"
+    ],
     "conversations": [
       {"from": "human", "value": "Please describe the medical image in English.\n<image>"},
-      {"from": "gpt", "value": "There is a low signal band across the calcaneus with surrounding edema."}
+      {"from": "gpt", "value": "The image shows a heterogeneous mass with surrounding soft tissue edema."}
     ]
   }
 ]
 ```
 
-## Supported Input Modes
+## Input Mode
 
 ### Raw image mode
 
@@ -131,23 +134,7 @@ Behavior:
 
 Use this mode when:
 - you want to compare different BiomedCLIP weights
-- you do not want to precompute features in advance
-
-### Precomputed feature mode
-
-Use this when you already have visual features stored as `.pt`.
-
-Accepted per-file shapes:
-- `[D]`
-- `[T, D]`
-
-Accepted batch shapes after collation:
-- `[B, D]`
-- `[B, T, D]`
-
-Use this mode when:
-- you want faster repeated training runs
-- your vision encoder is already fixed
+- you want the published interface to stay simple and image-based
 
 ## Selecting BiomedCLIP Weights
 
@@ -247,18 +234,6 @@ If one sample should use multiple images:
 RAW_IMAGE_PATHS=/abs/path/to/view1.png,/abs/path/to/view2.png
 ```
 
-### Precomputed feature inference
-
-```bash
-cd /path/to/repo
-
-CHECKPOINT_PATH=/abs/path/to/epoch=00.ckpt \
-FEATURE_PATH=/abs/path/to/example_feature.pt \
-INSTRUCTION="Describe the medical image in English." \
-DEVICE=cuda:0 \
-bash scripts/infer_biomedclip_qwen3_baseline.sh
-```
-
 The inference script prints JSON to stdout and can also save it with:
 
 ```bash
@@ -268,8 +243,7 @@ OUTPUT_PATH=/abs/path/to/prediction.json
 ## Important Notes
 
 - This is a code-only repository. It does not include datasets or model weights.
-- Do not mix raw images and `.pt` files inside the same sample.
-- Do not mix raw-image samples and `.pt` samples inside the same batch.
+- Each `image` field should contain one or more raw image paths.
 - Raw image files must be readable by `PIL.Image.open(...).convert("RGB")`.
 - `BERT_NAME` is still required because compatibility modules are still initialized.
 - Multi-GPU and deepspeed code remains for compatibility, but the primary supported path is single-GPU training and inference.

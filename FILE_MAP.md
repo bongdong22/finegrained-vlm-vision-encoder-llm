@@ -53,4 +53,4 @@ Inside the internal training model, some compatibility modules are still instant
 
 They remain to preserve compatibility with the current code and checkpoints, but the active visual baseline path uses:
 
-`raw image or precomputed feature -> BiomedCLIP -> path_proj_llm -> Qwen3`
+`raw image -> BiomedCLIP -> path_proj_llm -> Qwen3`
