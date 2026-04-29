@@ -1,111 +1,39 @@
-# FineGrained VLM: Vision Encoder + LLM Baseline
+# FineGrained VLM Baseline: BiomedCLIP + Qwen3 LoRA
 
-This repository is a standalone minimal baseline:
+This repository provides a minimal medical vision-language baseline for:
 
 `raw image or precomputed feature -> BiomedCLIP -> path_proj_llm -> Qwen3 + LoRA`
 
-It is extracted from the larger `PathFLIP` repository, but it does **not** use:
+The goal of this repo is practical training and inference, not reproduction of the original PathFLIP alignment method.
+
+What this repo does:
+- train from raw images or precomputed `.pt` features
+- use a frozen BiomedCLIP vision encoder
+- train a small projection head
+- fine-tune Qwen3 with LoRA
+
+What this repo does not do:
 - PathFLIP stage1 alignment training
 - stage1 checkpoint loading
 - global/local alignment losses
 - fine-grained region-subcaption alignment
 
-## What This Release Supports
+## Model Setup
 
-- raw-image training and inference
-- precomputed feature training and inference
-- Qwen3 LoRA fine-tuning
-- single-sample generation through a shell script
-- compatibility with checkpoints saved from the current baseline as long as class/module names are unchanged
-
-## Runtime Contract
-
-This baseline is:
-
+This baseline uses:
 - `BiomedCLIP` frozen
 - `path_proj_llm` trainable
 - `Qwen3 LoRA` trainable
 
-The current BiomedCLIP feature size is expected to be:
+Expected visual feature size:
 
 `path_input_dim = 512`
 
-`stage1_path` is unsupported in this release.
+`stage1_path` is unsupported.
 
-## Repository Layout
+## Quick Start
 
-```text
-repo_root/
-  train_pathflip_finetune.py
-  model/
-  dataset/
-  utils/
-  scripts/
-  README.md
-  FILE_MAP.md
-  requirements.txt
-```
-
-## Required External Inputs
-
-You must provide these at runtime:
-
-- `DATA_PATH`
-- `BERT_NAME`
-- `LLM_MODEL`
-
-Optional:
-
-- `BIOMEDCLIP_PRETRAINED`
-- `BIOMEDCLIP_OPEN_CLIP_SRC`
-
-Meaning:
-
-- `DATA_PATH`
-  - directory containing `train_data.json` and `test_data.json`
-- `BERT_NAME`
-  - path to a BERT checkpoint
-- `LLM_MODEL`
-  - path to a Qwen3 checkpoint
-- `BIOMEDCLIP_PRETRAINED`
-  - optional local BiomedCLIP checkpoint path
-- `BIOMEDCLIP_OPEN_CLIP_SRC`
-  - optional vendored `open_clip/src` directory
-  - needed if `open_clip` is not installed in your environment
-
-## Supported Input Modes
-
-### 1. Raw image mode
-
-Each sample uses image paths such as:
-- `.png`
-- `.jpg`
-- `.jpeg`
-
-At runtime, the model:
-- opens the image with `PIL.Image.open(...).convert("RGB")`
-- encodes it with BiomedCLIP
-- averages multiple images within the same sample
-- projects the result with `path_proj_llm`
-- inserts the projected token(s) into the Qwen prompt at `<image>`
-
-### 2. Precomputed feature mode
-
-Each sample uses `.pt` files.
-
-Accepted per-file shapes:
-- `[D]`
-- `[T, D]`
-
-Accepted batch shapes after collation:
-- `[B, D]`
-- `[B, T, D]`
-
-`D` must match `--path_input_dim`.
-
-## Expected Data Root
-
-Training expects:
+1. Prepare a data folder:
 
 ```text
 your_data_root/
@@ -113,15 +41,51 @@ your_data_root/
   test_data.json
 ```
 
-Images or `.pt` files may live anywhere as long as the JSON contains valid paths.
+2. Set your external paths:
+- `DATA_PATH`
+- `BERT_NAME`
+- `LLM_MODEL`
+- optional `BIOMEDCLIP_PRETRAINED`
+- optional `BIOMEDCLIP_OPEN_CLIP_SRC`
 
-## JSON Format
+3. Run training:
 
-Each sample must include:
+```bash
+cd /path/to/repo
+
+DATA_PATH=/abs/path/to/data_root \
+BERT_NAME=/abs/path/to/bert-base-uncased-or-biobert \
+LLM_MODEL=/abs/path/to/Qwen3-0.6B \
+BIOMEDCLIP_PRETRAINED= \
+BIOMEDCLIP_OPEN_CLIP_SRC=/abs/path/to/open_clip/src \
+CUDA_VISIBLE_DEVICES=0 \
+DEVICES=1 \
+BATCH_SIZE=1 \
+MAX_EPOCHS=3 \
+bash scripts/train_biomedclip_qwen3_baseline.sh
+```
+
+4. Run inference:
+
+```bash
+cd /path/to/repo
+
+CHECKPOINT_PATH=/abs/path/to/epoch=00.ckpt \
+RAW_IMAGE_PATHS=/abs/path/to/example.png \
+INSTRUCTION="Describe the medical image in English." \
+DEVICE=cuda:0 \
+bash scripts/infer_biomedclip_qwen3_baseline.sh
+```
+
+If you installed `open_clip` as a package, `BIOMEDCLIP_OPEN_CLIP_SRC` can be left empty.
+
+## Input Data Format
+
+Each sample must be a JSON object with:
 - `image`
 - `conversations`
 
-The target text is taken from:
+The training target is read from:
 - `conversations[1]["from"] == "gpt"`
 - `conversations[1]["value"]`
 
@@ -153,42 +117,117 @@ The target text is taken from:
 ]
 ```
 
-## Dataset Rules
+## Supported Input Modes
 
-- Each sample must use either raw images or `.pt` features.
-- Do not mix raw images and `.pt` files inside the same sample.
-- Do not mix raw-image samples and `.pt` samples inside the same batch.
-- Raw image files must be readable by PIL.
-- Multiple raw images in one sample are mean-pooled into one global BiomedCLIP feature.
+### Raw image mode
+
+Use this when you want the model to encode images at runtime.
+
+Behavior:
+- the code opens image files with `PIL`
+- BiomedCLIP extracts visual features on the fly
+- multiple images in the same sample are mean-pooled
+- projected visual tokens are inserted into the Qwen prompt at `<image>`
+
+Use this mode when:
+- you want to compare different BiomedCLIP weights
+- you do not want to precompute features in advance
+
+### Precomputed feature mode
+
+Use this when you already have visual features stored as `.pt`.
+
+Accepted per-file shapes:
+- `[D]`
+- `[T, D]`
+
+Accepted batch shapes after collation:
+- `[B, D]`
+- `[B, T, D]`
+
+Use this mode when:
+- you want faster repeated training runs
+- your vision encoder is already fixed
+
+## Selecting BiomedCLIP Weights
+
+Yes, the vision encoder weights are selectable.
+
+The relevant runtime variables are:
+- `BIOMEDCLIP_PRETRAINED`
+- `BIOMEDCLIP_MODEL_NAME`
+- `BIOMEDCLIP_OPEN_CLIP_SRC`
+
+Behavior:
+- if `BIOMEDCLIP_PRETRAINED` is set, that local checkpoint is used
+- otherwise the code falls back to `BIOMEDCLIP_MODEL_NAME`
+- default model name is `hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224`
+
+Example using a local checkpoint:
+
+```bash
+BIOMEDCLIP_PRETRAINED=/abs/path/to/your_biomedclip_weights.bin
+```
+
+Example using the default HF model:
+
+```bash
+BIOMEDCLIP_PRETRAINED=
+```
+
+If your environment does not have `open_clip` installed, set:
+
+```bash
+BIOMEDCLIP_OPEN_CLIP_SRC=/abs/path/to/open_clip/src
+```
 
 ## Training
 
-Run from the repository root:
+Main entrypoint:
 
 ```bash
-cd /path/to/repo
-
-DATA_PATH=/abs/path/to/data_root \
-BERT_NAME=/abs/path/to/bert-base-uncased-or-biobert \
-LLM_MODEL=/abs/path/to/Qwen3-0.6B \
-BIOMEDCLIP_PRETRAINED= \
-BIOMEDCLIP_OPEN_CLIP_SRC=/abs/path/to/open_clip/src \
-CUDA_VISIBLE_DEVICES=0 \
-DEVICES=1 \
-BATCH_SIZE=1 \
-MAX_EPOCHS=3 \
-bash scripts/train_biomedclip_qwen3_baseline.sh
+scripts/train_biomedclip_qwen3_baseline.sh
 ```
 
-If you installed `open_clip` as a package, `BIOMEDCLIP_OPEN_CLIP_SRC` can be left empty.
+This script checks:
+- `train_data.json` exists
+- `test_data.json` exists
+- `BERT_NAME` exists
+- `LLM_MODEL` exists
+- optional BiomedCLIP paths exist if provided
 
-To customize the training prompt:
+Useful variables:
+- `FILENAME`
+- `BATCH_SIZE`
+- `MAX_EPOCHS`
+- `MAX_DATASET_LENGTH`
+- `LOG_EVERY_N_STEPS`
+- `CAPTION_PROMPT`
+
+Example with a custom training prompt:
 
 ```bash
 CAPTION_PROMPT="Instruction: Describe the medical image in English.\nInput medical image: <image>.\nResponse: "
 ```
 
+Training outputs are written to:
+
+```text
+all_checkpoints/<filename>_<timestamp>/
+```
+
+Typical files:
+- `epoch=00.ckpt`
+- `lightning_logs/version_0/hparams.yaml`
+- `lightning_logs/version_0/metrics.csv`
+
 ## Inference
+
+Main entrypoint:
+
+```bash
+scripts/infer_biomedclip_qwen3_baseline.sh
+```
 
 ### Raw image inference
 
@@ -200,6 +239,12 @@ RAW_IMAGE_PATHS=/abs/path/to/example.png \
 INSTRUCTION="Describe the medical image in English." \
 DEVICE=cuda:0 \
 bash scripts/infer_biomedclip_qwen3_baseline.sh
+```
+
+If one sample should use multiple images:
+
+```bash
+RAW_IMAGE_PATHS=/abs/path/to/view1.png,/abs/path/to/view2.png
 ```
 
 ### Precomputed feature inference
@@ -214,22 +259,41 @@ DEVICE=cuda:0 \
 bash scripts/infer_biomedclip_qwen3_baseline.sh
 ```
 
-## Outputs
+The inference script prints JSON to stdout and can also save it with:
 
-Training writes outputs under:
-
-```text
-all_checkpoints/<filename>_<timestamp>/
+```bash
+OUTPUT_PATH=/abs/path/to/prediction.json
 ```
 
-Expected files include:
-- `epoch=00.ckpt`
-- `lightning_logs/version_0/hparams.yaml`
-- `lightning_logs/version_0/metrics.csv`
+## Important Notes
 
-## Notes For Release Users
+- This is a code-only repository. It does not include datasets or model weights.
+- Do not mix raw images and `.pt` files inside the same sample.
+- Do not mix raw-image samples and `.pt` samples inside the same batch.
+- Raw image files must be readable by `PIL.Image.open(...).convert("RGB")`.
+- `BERT_NAME` is still required because compatibility modules are still initialized.
+- Multi-GPU and deepspeed code remains for compatibility, but the primary supported path is single-GPU training and inference.
 
-- This is a code-only release. It does not include datasets or model weights.
-- The primary supported path is single-GPU raw-image training/inference with HF BiomedCLIP.
-- Precomputed feature mode is also supported and kept in the release.
-- Multi-GPU/deepspeed code is still present for compatibility, but it is not the primary target of this release.
+## Optional Example
+
+If you want a worked example for turning MedPix CSV rows into this repo's JSON format, use:
+
+```bash
+scripts/prepare_medpix_caption_baseline.py
+```
+
+This is only an example data-prep helper. The main training and inference flow of this repo is dataset-agnostic as long as your JSON follows the format above.
+
+## Repository Layout
+
+```text
+repo_root/
+  train_pathflip_finetune.py
+  model/
+  dataset/
+  utils/
+  scripts/
+  README.md
+  FILE_MAP.md
+  requirements.txt
+```
